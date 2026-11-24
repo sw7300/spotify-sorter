@@ -185,14 +185,14 @@ function bucketOf(genres){
 }
 
 const SCRIPTS = [
-  ['Hebrew', /[֐-׿]/], ['Arabic', /[؀-ۿݐ-ݿﭐ-﷿ﹰ-﻿]/],
+  ['Hebrew / Jewish', /[֐-׿]/], ['Arabic', /[؀-ۿݐ-ݿﭐ-﷿ﹰ-﻿]/],
   ['Korean', /[가-힯ᄀ-ᇿ㄰-㆏]/], ['Japanese', /[぀-ヿ]/],
   ['Chinese', /[一-鿿]/], ['Russian / Cyrillic', /[Ѐ-ӿ]/], ['Greek', /[Ͱ-Ͽ]/],
   ['Hindi / Indian', /[ऀ-෿]/], ['Thai', /[฀-๿]/], ['Armenian', /[԰-֏]/], ['Georgian', /[Ⴀ-ჿ]/]
 ];
 function scriptLang(text){ for (const [n, re] of SCRIPTS) if (re.test(text)) return n; return null; }
 const GENRE_LANG = [
-  ['Hebrew',['israeli','mizrahi','hebrew','piyyut','jewish','hasidic','hassidic','chassidic','chasidic','chabad','orthodox','yeshiva','kumzitz','klezmer','judaica','yiddish','torah','carlebach']],['Arabic',['arab','khaleeji',' rai','egyptian','lebanese','iraqi','moroccan']],
+  ['Hebrew / Jewish',['israeli','mizrahi','hebrew','piyyut','jewish','hasidic','hassidic','chassidic','chasidic','chabad','orthodox','yeshiva','kumzitz','klezmer','judaica','yiddish','torah','carlebach']],['Arabic',['arab','khaleeji',' rai','egyptian','lebanese','iraqi','moroccan']],
   ['Spanish',['latin','reggaeton','spanish','mexican','corrido','banda','bachata','cumbia','flamenco','salsa','urbano','argentin','colombian','chilean','dembow','tango','trap latino']],
   ['Portuguese',['brazil','mpb','sertanejo','funk carioca','pagode','forro','samba','portuguese','fado']],
   ['French',['french','francais','chanson','québécois','variété']],['Italian',['italian','italo']],
@@ -247,8 +247,8 @@ function langOf(track, genres){
   const g = ' ' + (genres||[]).join(' | ').toLowerCase();
   for (const [lang, keys] of GENRE_LANG) if (keys.some(k => g.includes(k))) return [lang, true];
   const s2 = scriptLang(track.artists.join(' ')); if (s2) return [s2, true];
-  if (hebrewTranslit(title + ' ' + track.artists.join(' '))) return ['Hebrew', true];
-  if (hebrewArtist(track.artists) && !/[a-z]{4,}/i.test((latinGuess(track.name) === 'English' && track.name.split(/\s+/).length > 2) ? track.name : '')) return ['Hebrew', true];
+  if (hebrewTranslit(title + ' ' + track.artists.join(' '))) return ['Hebrew / Jewish', true];
+  if (hebrewArtist(track.artists)) return ['Hebrew / Jewish', true];
   if (/classical|orchestra|baroque|ambient|lo-fi|lofi|soundtrack|score|new age|instrumental/.test(g)) return ['Instrumental (likely)', false];
   const lg = latinGuess(track.name) || latinGuess(title);
   return [lg || 'English', false];
@@ -344,7 +344,8 @@ async function loadAll(force){
   if (failed) msg(failed + ' artists could not be looked up; their songs show under “No genre info”. Re-scan later to retry.');
   enrich(); startMain();
 }
-let LANGFIX = store.get('ss_langfix', {}); // artist name -> language chosen by you
+let LANGFIX = store.get('ss_langfix', {});
+for (const k in LANGFIX) if (LANGFIX[k] === 'Hebrew') LANGFIX[k] = 'Hebrew / Jewish'; // artist name -> language chosen by you
 function enrich(){
   const byArtist = {};
   for (const t of TRACKS) {
@@ -397,7 +398,7 @@ function renderTabs(){
   $('#tabs').innerHTML = Object.entries(VIEWS).map(([k,l]) => '<button role="tab" data-v="' + k + '" aria-selected="' + (k===view) + '">' + esc(l) + '</button>').join('');
   $('#minWrap').classList.toggle('hide', !(view === 'artist' || view === 'raw'));
 }
-const LANG_CHOICES = ['Hebrew','English','Spanish','Arabic','French','Yiddish','Russian / Cyrillic','Portuguese','German','Italian','Korean','Japanese','Hindi / Indian','Turkish','Greek','Instrumental (likely)'];
+const LANG_CHOICES = ['Hebrew / Jewish','English','Spanish','Arabic','French','Yiddish','Russian / Cyrillic','Portuguese','German','Italian','Korean','Japanese','Hindi / Indian','Turkish','Greek','Instrumental (likely)'];
 function fixSelect(t){
   const opts = [...new Set([...LANG_CHOICES, ...TRACKS.map(x => x.lang)])];
   return '<select class="fix" data-artist="' + esc(t.artists[0] || '') + '" aria-label="Change language for this artist"><option value="">Wrong? Move…</option>' + opts.filter(o => o !== t.lang).map(o => '<option value="' + esc(o) + '">' + esc(o) + '</option>').join('') + '</select>';
@@ -489,7 +490,7 @@ $('#groups').addEventListener('change', e => {
     const a = e.target.dataset.artist, v = e.target.value; if (!v) return;
     LANGFIX[a] = v; store.set('ss_langfix', LANGFIX); enrich(); renderStats(); fillSelect($('#fLang'), 'lang'); updateMix();
     const n = TRACKS.filter(t => t.artists[0] === a).length;
-    msg('Moved all ' + n + ' songs by ' + a + ' to ' + v + '. It will remember this.', 'ok');
+    msg('Moved ' + (n === 1 ? '1 song' : 'all ' + n + ' songs') + ' by ' + a + ' to ' + v + '. It will remember this.', 'ok');
     renderGroups(); return;
   }
   const c = e.target; if (!c.dataset.id) return;
