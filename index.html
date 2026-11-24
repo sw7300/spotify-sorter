@@ -356,9 +356,13 @@ function enrich(){
     const a = t.artists[0] || '';
     if (sure) { byArtist[a] = byArtist[a] || {}; byArtist[a][lang] = (byArtist[a][lang]||0) + 1; }
   }
+  // artists whose songs are mostly Hebrew / Jewish: put ALL their songs there
+  const HJ = 'Hebrew / Jewish', tally = {};
+  for (const t of TRACKS) { const a = t.artists[0] || ''; tally[a] = tally[a] || [0,0]; tally[a][1]++; if (t.lang === HJ) tally[a][0]++; }
   for (const t of TRACKS) {
     const a = t.artists[0] || '';
     if (LANGFIX[a]) { t.lang = LANGFIX[a]; continue; }
+    if (tally[a][0] && tally[a][0] / tally[a][1] >= 0.4) { t.lang = HJ; continue; }
     // weak guess? follow what the artist's other songs clearly are
     if (!t.sure && byArtist[a]) t.lang = Object.entries(byArtist[a]).sort((x,y) => y[1]-x[1])[0][0];
   }
