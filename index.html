@@ -106,7 +106,7 @@ dialog::backdrop{background:#000a}
       <div><label for="fDecade">Decade</label><select id="fDecade"></select></div>
       <div><label for="fText">Artist or song contains</label><input id="fText" placeholder="optional"></div>
     </div>
-    <div class="row" style="margin-top:12px"><span id="mixCount" class="muted"></span><button class="small" id="mixMake">Make playlist from this mix</button><button class="ghost small" id="mixShow">Show songs</button></div>
+    <div class="row" style="margin-top:12px"><span id="mixCount" class="muted"></span><button class="small" id="mixMake">Make playlist from this mix</button><button class="ghost small" id="mixInto">Add to existing…</button><button class="ghost small" id="mixShow">Show songs</button></div>
     <ul class="songs hide" id="mixSongs"></ul>
   </div>
 
@@ -127,6 +127,7 @@ dialog::backdrop{background:#000a}
 </section>
 </div>
 
+<dialog id="plDlg"><h3>Add to which playlist?</h3><p class="muted">Only songs that aren't already in it get added.</p><input id="plSearch" placeholder="Search your playlists" style="margin-bottom:10px"><div id="plList" style="max-height:50vh;overflow:auto"></div><div class="row" style="margin-top:10px"><button class="ghost" id="plClose">Cancel</button></div></dialog>
 <dialog id="dlg"><h3 id="dlgTitle"></h3><p id="dlgBody"></p><div class="row"><a class="btn hide" id="dlgLink" target="_blank" rel="noopener">Open in Spotify</a><button class="ghost" id="dlgClose">Close</button></div></dialog>
 
 <script>
@@ -372,6 +373,8 @@ function enrich(){
 const VIEWS = { bucket:'Genres', lang:'Languages', artist:'Artists', decade:'Decades', raw:'Detailed genres' };
 let view = 'bucket', picked = new Set(), openG = null;
 let made = store.get('ss_made', {}); // groupKey -> playlist url
+if (made['lang:Hebrew'] && !made['lang:Hebrew / Jewish']) { made['lang:Hebrew / Jewish'] = made['lang:Hebrew']; delete made['lang:Hebrew']; store.set('ss_made', made); }
+const plId = v => { const m = /playlist\/([A-Za-z0-9]+)/.exec(String(v || '')); return m ? m[1] : null; };
 
 function groupsFor(v){
   const m = new Map();
@@ -420,7 +423,7 @@ function renderGroups(){
     const done = made[g.key];
     return '<div class="g' + (picked.has(g.key) ? ' sel' : '') + (done ? ' done' : '') + '"><div class="top"><div class="name">' + esc(g.name) + (done ? '<span class="tag">playlist made</span>' : '') + '</div><div class="count">' + g.tracks.length + (g.tracks.length === 1 ? ' song' : ' songs') + '</div></div>'
       + '<div class="bar"><i style="width:' + (100*g.tracks.length/max).toFixed(1) + '%"></i></div>'
-      + '<div class="acts"><button class="small" data-make="' + esc(g.key) + '">Make playlist</button><button class="ghost small" data-pick="' + esc(g.key) + '">' + (picked.has(g.key) ? 'Unpick' : 'Pick') + '</button><button class="ghost small" data-open="' + esc(g.key) + '">' + (openG === g.key ? 'Hide' : 'Songs') + '</button></div>'
+      + '<div class="acts">' + (plId(done) ? '<button class="small" data-update="' + esc(g.key) + '">Add missing songs</button>' : '<button class="small" data-make="' + esc(g.key) + '">Make playlist</button>') + '<button class="ghost small" data-into="' + esc(g.key) + '">Add to existing…</button><button class="ghost small" data-pick="' + esc(g.key) + '">' + (picked.has(g.key) ? 'Unpick' : 'Pick') + '</button><button class="ghost small" data-open="' + esc(g.key) + '">' + (openG === g.key ? 'Hide' : 'Songs') + '</button></div>'
       + (openG === g.key ? '<ul class="songs">' + songLis(g.tracks, g.key) + '</ul>' : '') + '</div>';
   }).join('') || '<p class="muted">No groups match.</p>';
   if (openG && excluded[openG]) for (const id of excluded[openG]) { const c = document.querySelector('.songs input[data-id="' + CSS.escape(id) + '"]'); if (c) c.checked = false; }
@@ -455,6 +458,45 @@ function dialog(title, body, link){
   const a = $('#dlgLink'); if (link && /^https:\/\//.test(link)) { a.href = link; a.classList.remove('hide'); } else a.classList.add('hide');
   try { $('#dlg').showModal(); } catch { msg(title + ' — ' + body, link ? 'ok' : 'err'); }
 }
+async function playlistUris(id){
+  const have = new Set(); let url = '/playlists/' + id + '/items?limit=100';
+  while (url) { const j = await api(url); for (const it of j.items || []) { const t = it.item || it.track; if (t && t.uri) have.add(t.uri); } url = j.next ? j.next.replace('https://api.spotify.com/v1','') : null; }
+  return have;
+}
+async function addMissing(id, name, tracks, keys){
+  if (DEMO) return dialog('Demo only', 'Connect Spotify to update real playlists.');
+  const btns = document.querySelectorAll('button'); btns.forEach(b => b.disabled = true);
+  try {
+    msg('Checking “' + name + '”…');
+    const have = await playlistUris(id);
+    const add = [...new Set(tracks.map(t => t.uri))].filter(u => u && !have.has(u));
+    for (let i = 0; i < add.length; i += 100) await api('/playlists/' + id + '/items', { method:'POST', body: JSON.stringify({ uris: add.slice(i, i+100) }) });
+    const url = 'https://open.spotify.com/playlist/' + id;
+    keys.forEach(k => made[k] = url); store.set('ss_made', made);
+    dialog(add.length ? 'Playlist updated' : 'Already up to date', add.length ? 'Added ' + add.length + ' missing ' + (add.length === 1 ? 'song' : 'songs') + ' to “' + name + '”. Nothing was removed.' : '“' + name + '” already has every song from this group.', url);
+  } catch (e) {
+    dialog('Could not update playlist', e.message + '.' + (e.status === 403 ? ' Spotify only lets you change playlists you own.' : ''));
+  } finally { btns.forEach(b => b.disabled = false); renderGroups(); updateMix(); }
+}
+let meId = null, myLists = null, pending = null;
+async function pickPlaylist(tracks, keys){
+  if (DEMO) return dialog('Demo only', 'Connect Spotify to add to your real playlists.');
+  pending = { tracks, keys };
+  $('#plList').innerHTML = '<p class="muted">Loading your playlists…</p>';
+  try { $('#plDlg').showModal(); } catch {}
+  try {
+    if (!myLists) {
+      meId = meId || (await api('/me')).id; myLists = []; let url = '/me/playlists?limit=50';
+      while (url) { const j = await api(url); for (const p of j.items || []) if (p && p.owner && p.owner.id === meId) myLists.push({ id:p.id, name:p.name }); url = j.next ? j.next.replace('https://api.spotify.com/v1','') : null; }
+    }
+    renderPl();
+  } catch (e) { $('#plList').innerHTML = ''; $('#plList').textContent = 'Could not load playlists: ' + e.message; }
+}
+function renderPl(){
+  const q = $('#plSearch').value.trim().toLowerCase();
+  const list = myLists.filter(p => p.name.toLowerCase().includes(q));
+  $('#plList').innerHTML = list.length ? list.map(p => '<button class="ghost small" style="width:100%;justify-content:flex-start;margin-bottom:6px;text-align:left" data-pl="' + esc(p.id) + '">' + esc(p.name) + '</button>').join('') : '<p class="muted">No playlists you own match.</p>';
+}
 async function makePlaylist(name, tracks, keys){
   if (!tracks.length) return dialog('Nothing to add', 'This selection has no songs.');
   if (DEMO) { keys.forEach(k => made[k] = '#'); renderGroups(); return dialog('Demo only', 'In demo mode nothing is created. Connect Spotify to make the real playlist “' + name + '” with ' + tracks.length + ' songs.'); }
@@ -487,6 +529,8 @@ $('#groups').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return;
   if (b.dataset.open) { openG = openG === b.dataset.open ? null : b.dataset.open; renderGroups(); }
   else if (b.dataset.pick) { const k = b.dataset.pick; picked.has(k) ? picked.delete(k) : picked.add(k); renderGroups(); }
+  else if (b.dataset.update) { const k = b.dataset.update; addMissing(plId(made[k]), 'Liked · ' + nameOf(k), tracksOf(k), [k]); }
+  else if (b.dataset.into) { const k = b.dataset.into; pickPlaylist(tracksOf(k), [k]); }
   else if (b.dataset.make) { const k = b.dataset.make; makePlaylist('Liked · ' + nameOf(k), tracksOf(k), [k]); }
 });
 $('#groups').addEventListener('change', e => {
@@ -508,6 +552,7 @@ $('#minSongs').addEventListener('input', renderGroups);
 $('#fText').addEventListener('input', updateMix);
 $('#mixShow').addEventListener('click', () => { const u = $('#mixSongs'); u.classList.toggle('hide'); $('#mixShow').textContent = u.classList.contains('hide') ? 'Show songs' : 'Hide songs'; updateMix(); });
 $('#mixMake').addEventListener('click', () => makePlaylist(mixName(), mixTracks(), []));
+$('#mixInto').addEventListener('click', () => pickPlaylist(mixTracks(), []));
 $('#dockName').addEventListener('input', () => $('#dockName').dataset.touched = '1');
 $('#dockClear').addEventListener('click', () => { picked.clear(); delete $('#dockName').dataset.touched; renderGroups(); });
 $('#dockMake').addEventListener('click', () => {
@@ -515,6 +560,9 @@ $('#dockMake').addEventListener('click', () => {
   const keys = [...picked]; makePlaylist($('#dockName').value.trim() || 'Liked · Mix', [...seen.values()], keys).then(() => { picked.clear(); delete $('#dockName').dataset.touched; renderGroups(); });
 });
 $('#dlgClose').addEventListener('click', () => $('#dlg').close());
+$('#plClose').addEventListener('click', () => $('#plDlg').close());
+$('#plSearch').addEventListener('input', () => myLists && renderPl());
+$('#plList').addEventListener('click', e => { const b = e.target.closest('[data-pl]'); if (!b || !pending) return; $('#plDlg').close(); addMissing(b.dataset.pl, b.textContent, pending.tracks, pending.keys); });
 $('#logoutBtn').addEventListener('click', () => { ['ss_tok','ss_tracks','ss_ver','ss_state'].forEach(store.del); location.href = REDIRECT; });
 $('#reloadBtn').addEventListener('click', () => { if (DEMO) return; store.del('ss_tracks'); loadAll(true).catch(fail); });
 $('#copyRedirect').addEventListener('click', async () => { try { await navigator.clipboard.writeText(REDIRECT); msg('Copied.', 'ok'); } catch { msg('Copy failed — select the address and copy it by hand.'); } });
