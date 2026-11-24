@@ -45,6 +45,8 @@ ol{padding-left:20px}li{margin-bottom:6px}
 .songs{list-style:none;padding:0;margin:10px 0 0;max-height:320px;overflow:auto}
 .songs li{display:flex;gap:8px;align-items:center;padding:6px 0;border-top:1px solid var(--line);font-size:14px}
 .songs li input{width:20px;min-height:20px;flex:none}
+.songs .t{flex:1}
+.songs select.fix{width:auto;min-height:34px;padding:4px 8px;font-size:13px;flex:none;max-width:130px}
 .songs .t{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .songs .a{color:var(--mute)}
 .progress{height:10px;background:var(--panel2);border-radius:10px;overflow:hidden;margin:10px 0}.progress i{display:block;height:100%;width:0;background:var(--ok);transition:width .3s}
@@ -121,7 +123,7 @@ dialog::backdrop{background:#000a}
     <button class="small" id="dockMake">Create playlist</button>
     <button class="ghost small" id="dockClear" style="color:var(--bg);border-color:#0003">Clear</button>
   </div>
-  <p class="muted" style="margin-top:24px">Tip: tap a group's “Pick” to select several groups at once and merge them into one playlist. Your Liked Songs are never changed or removed. <button class="ghost small" id="reloadBtn">Re-scan Liked Songs</button></p>
+  <p class="muted" style="margin-top:24px">Tip: tap a group's “Pick” to select several groups at once and merge them into one playlist. Your Liked Songs are never changed or removed. In Languages, open a group and use “Wrong? Move…” on any song to fix its artist. <button class="ghost small" id="reloadBtn">Re-scan Liked Songs</button></p>
 </section>
 </div>
 
@@ -145,7 +147,7 @@ const SCOPES = 'user-library-read playlist-modify-private playlist-modify-public
 
 /* ================= genre + language logic ================= */
 const BUCKETS = [
-  ['Israeli / Mizrahi', ['israeli','mizrahi','hebrew','jewish','hasidic','klezmer','piyyut']],
+  ['Israeli / Jewish', ['israeli','mizrahi','hebrew','jewish','hasidic','hassidic','chassidic','chasidic','chabad','orthodox','yeshiva','klezmer','piyyut','carlebach','kumzitz']],
   ['Arabic', ['arab','khaleeji',' rai ','dabke','egyptian','lebanese','iraqi','moroccan','maghreb']],
   ['K-Pop / Korean', ['k-pop','korean','k-rap','k-indie','k-r&b']],
   ['J-Pop / Anime', ['j-pop','japanese','anime','j-rock','city pop','vocaloid','j-rap']],
@@ -190,7 +192,7 @@ const SCRIPTS = [
 ];
 function scriptLang(text){ for (const [n, re] of SCRIPTS) if (re.test(text)) return n; return null; }
 const GENRE_LANG = [
-  ['Hebrew',['israeli','mizrahi','hebrew','piyyut']],['Arabic',['arab','khaleeji',' rai','egyptian','lebanese','iraqi','moroccan']],
+  ['Hebrew',['israeli','mizrahi','hebrew','piyyut','jewish','hasidic','hassidic','chassidic','chasidic','chabad','orthodox','yeshiva','kumzitz','klezmer','judaica','yiddish','torah','carlebach']],['Arabic',['arab','khaleeji',' rai','egyptian','lebanese','iraqi','moroccan']],
   ['Spanish',['latin','reggaeton','spanish','mexican','corrido','banda','bachata','cumbia','flamenco','salsa','urbano','argentin','colombian','chilean','dembow','tango','trap latino']],
   ['Portuguese',['brazil','mpb','sertanejo','funk carioca','pagode','forro','samba','portuguese','fado']],
   ['French',['french','francais','chanson','québécois','variété']],['Italian',['italian','italo']],
@@ -199,39 +201,58 @@ const GENRE_LANG = [
   ['Russian / Cyrillic',['russian','ukrainian']],['Hindi / Indian',['bollywood','filmi','punjabi','hindi','desi','tamil','telugu']],
   ['Greek',['greek','laiko','rebetiko']],['Persian',['persian','iranian']],['Dutch',['dutch','nederpop']],['Swedish',['swedish']]
 ];
+// Hebrew written in English letters (very common for Jewish music)
+const HEB_STRONG = new Set(('hashem yerushalayim yerushalaim yerushalim shabbos shabbat shabat yisrael yisroel elokim eloheinu elokeinu adonai adoshem hakadosh moshiach mashiach meshiach neshama neshamah neshomo tehillim tehilim hashiveinu avinu malkeinu mitzvah mitzvos simcha simchas chasuna chasunah chuppah chupah lchaim l\'chaim mazel tzadik tzaddik tzadikim rebbe rabbeinu kotel beis bayis hamikdash nigun niggun niggun kumzitz yidden yiddishe tatte tatty hallel hallelukah halleluka hodu ashreinu shema sheyibaneh sheyiboneh yiboneh nachamu achdus emunah emuna bitachon tefillah tefila tefilla teshuva teshuvah geulah geula ahavas ahavat torah hashomayim shomayim shamayim eretz am_yisrael lecha dodi oseh shalom ein kelokeinu kelokeinu rachem rachamim rachamon ribono ribbono hamalach hamalach yehi hinei hineni mekimi moshe dovid david_hamelech chaim boruch baruch sameach sameyach yomim tovim chanukah chanuka purim pesach succos sukkot shavuos rosh hashana yom kippur selichos melave malka zemiros zemirot shir hamaalos hamaalot ana bekoach yedid nefesh vehaarev kah ribon olam ki eshmera mizmor ledovid veshamru umipnei mareh achai achim maamin haolam kulo vehi sheamda ashiv haish ha\'ish melech malach hamelech yerushalim tzion tziyon bais beit hashkiveinu veyiten veyitein uvau vezakeini avraham yitzchak yaakov mizmor modeh modim nishmas nishmat shabbat_shalom bo_beshalom erev yasis aleinu aleynu kadish kaddish havdalah kiddush kidush sheheche lamnatzeach odecha adir adon_olam yigdal birchas mevorach shiru lashem hoshia hoshiana anachnu anu tzama libenu yishtabach').split(/\s+/).map(w => w.replace('_',' ')));
+const HEB_NAMES = new Set('yaakov mordechai avraham avrohom shlomo yonatan motty mordy shmueli yehuda avremi yossi yossy moshe yitzchak itzik ishay shulem dudi zanvil pinny beri akiva nissim gershon lipa shwekey chaim boruch baruch ohad eyal hanan kobi idan shlomi avishai naftali mendy yoni nachman hillel tzvi zusha shloime shloimy srully yeedle yaniv eviatar ahron aharon eliyahu elchanan amram meir avi itzik yehoram yishai benzion gad elbaz carlebach fried friedman newcomb ribo razel lev_tahor yedidim chevra miami_boys_choir'.split(' ').map(w => w.replace(/_/g,' ')));
+function hebrewArtist(names){ const t = ' ' + names.join(' ').toLowerCase().replace(/[^\p{L} ]/gu, ' ') + ' '; for (const n of HEB_NAMES) if (t.includes(' ' + n + ' ')) return true; return false; }
+const HEB_WEAK = new Set('ani ata atah ani hu hi ein od ki lo li lecha lach libi lev halev ha ve vehi ve\'hi aba abba ima kol yom shir shira tov tova olam ma mah mi zeh ze et al im ach rak gam kan sham yachad ahava ahavah emet chai am yah ya ana lev vechol kulam kulanu'.split(' '));
+function hebrewTranslit(text){
+  const words = text.toLowerCase().replace(/[^\p{L}' ]/gu, ' ').split(/\s+/).filter(Boolean);
+  let strong = 0, weak = 0;
+  for (let i = 0; i < words.length; i++) {
+    const w = words[i], two = w + ' ' + (words[i+1] || '');
+    if (HEB_STRONG.has(w) || HEB_STRONG.has(two)) strong++; else if (HEB_WEAK.has(w)) weak++;
+  }
+  return strong >= 1 || weak >= 3 || (weak >= 2 && weak >= words.length / 2);
+}
 const STOP = {
-  Spanish:['el','la','los','las','que','de','mi','tu','te','amor','corazón','corazon','quiero','eres','para','con','sin','una','como','vida','noche','baila','yo','mas','más','esta','todo','nada','porque'],
-  Portuguese:['não','nao','você','voce','meu','minha','eu','coração','saudade','com','pra','tudo','amor','uma','é','do','da'],
-  French:['le','les','je','tu','et','pas','moi','toi','une','des','est','pour','dans','mon','ma','qui','avec','sur','au','c\'est'],
-  Italian:['il','che','di','non','mi','ti','sei','amore','per','una','della','sono','cuore','io','come','tutto'],
-  German:['ich','du','und','der','die','das','nicht','ist','mein','dich','mich','liebe','ein','eine','wir','auf'],
-  Turkish:['bir','ben','sen','aşk','gel','ne','yok','var','seni','beni','gibi'],
-  English:['the','you','me','my','love','i','and','to','of','in','it','your','we','on','is','be','for','all','baby','night','what','with','this','don\'t','i\'m','oh']
+  Spanish:['los','las','que','quiero','eres','para','con','sin','una','como','vida','noche','baila','yo','más','esta','todo','nada','porque','corazón','corazon','amor','contigo','mujer','tengo','siempre'],
+  Portuguese:['não','você','voce','meu','minha','eu','coração','saudade','com','pra','tudo','uma','também','nunca'],
+  French:['les','je','pas','moi','toi','une','des','est','pour','dans','mon','qui','avec','sur','c\'est','tout','jamais'],
+  Italian:['che','non','sei','amore','per','della','sono','cuore','io','come','tutto','sempre','ancora'],
+  German:['ich','und','der','die','das','nicht','ist','mein','dich','mich','liebe','eine','wir','auf','mit','nur'],
+  Turkish:['bir','ben','sen','aşk','gel','yok','var','seni','beni','gibi'],
+  English:['the','you','me','my','love','i','and','to','of','in','it','your','we','on','is','be','for','all','baby','night','what','with','this','don\'t','i\'m','oh','heart','never','know','want']
 };
 function latinGuess(text){
   const t = text.toLowerCase();
   if (/ñ|¿|¡/.test(t)) return 'Spanish';
   if (/[ãõ]|ção/.test(t)) return 'Portuguese';
   if (/ß/.test(t)) return 'German';
-  if (/[ğşı]/.test(t)) return 'Turkish';
+  if (/[ğş]/.test(t)) return 'Turkish';
   const words = t.replace(/[^\p{L}' ]/gu, ' ').split(/\s+/).filter(Boolean);
   let best = null, bestN = 0;
   for (const [lang, list] of Object.entries(STOP)) {
     const n = words.filter(w => list.includes(w)).length;
     if (n > bestN) { best = lang; bestN = n; }
   }
-  return bestN ? best : null;
+  // a foreign language needs at least 2 clear words; English needs 1
+  if (best === 'English' && bestN >= 1) return 'English';
+  return bestN >= 2 ? best : null;
 }
+// returns [language, confident?]
 function langOf(track, genres){
   const title = track.name + ' ' + track.album;
-  const s1 = scriptLang(title); if (s1) return s1;
+  const s1 = scriptLang(title); if (s1) return [s1, true];
   const g = ' ' + (genres||[]).join(' | ').toLowerCase();
-  for (const [lang, keys] of GENRE_LANG) if (keys.some(k => g.includes(k))) return lang;
-  const s2 = scriptLang(track.artists.join(' ')); if (s2) return s2;
-  if (/classical|orchestra|baroque|ambient|lo-fi|lofi|soundtrack|score|new age|instrumental/.test(g)) return 'Instrumental (likely)';
-  return latinGuess(track.name) || latinGuess(title) || 'English';
+  for (const [lang, keys] of GENRE_LANG) if (keys.some(k => g.includes(k))) return [lang, true];
+  const s2 = scriptLang(track.artists.join(' ')); if (s2) return [s2, true];
+  if (hebrewTranslit(title + ' ' + track.artists.join(' '))) return ['Hebrew', true];
+  if (hebrewArtist(track.artists) && !/[a-z]{4,}/i.test((latinGuess(track.name) === 'English' && track.name.split(/\s+/).length > 2) ? track.name : '')) return ['Hebrew', true];
+  if (/classical|orchestra|baroque|ambient|lo-fi|lofi|soundtrack|score|new age|instrumental/.test(g)) return ['Instrumental (likely)', false];
+  const lg = latinGuess(track.name) || latinGuess(title);
+  return [lg || 'English', false];
 }
-
 /* ================= Spotify API ================= */
 const auth = {
   get cid(){ return store.get('ss_cid', ''); },
@@ -323,11 +344,22 @@ async function loadAll(force){
   if (failed) msg(failed + ' artists could not be looked up; their songs show under “No genre info”. Re-scan later to retry.');
   enrich(); startMain();
 }
+let LANGFIX = store.get('ss_langfix', {}); // artist name -> language chosen by you
 function enrich(){
+  const byArtist = {};
   for (const t of TRACKS) {
     const g = GENRES[t.artistIds[0]] || [];
-    t.genres = g; t.bucket = bucketOf(g); t.lang = langOf(t, g);
+    t.genres = g; t.bucket = bucketOf(g);
+    const [lang, sure] = langOf(t, g); t.lang = lang; t.sure = sure;
     t.decade = t.year ? (Math.floor(t.year/10)*10) + 's' : 'Unknown year';
+    const a = t.artists[0] || '';
+    if (sure) { byArtist[a] = byArtist[a] || {}; byArtist[a][lang] = (byArtist[a][lang]||0) + 1; }
+  }
+  for (const t of TRACKS) {
+    const a = t.artists[0] || '';
+    if (LANGFIX[a]) { t.lang = LANGFIX[a]; continue; }
+    // weak guess? follow what the artist's other songs clearly are
+    if (!t.sure && byArtist[a]) t.lang = Object.entries(byArtist[a]).sort((x,y) => y[1]-x[1])[0][0];
   }
 }
 
@@ -365,8 +397,13 @@ function renderTabs(){
   $('#tabs').innerHTML = Object.entries(VIEWS).map(([k,l]) => '<button role="tab" data-v="' + k + '" aria-selected="' + (k===view) + '">' + esc(l) + '</button>').join('');
   $('#minWrap').classList.toggle('hide', !(view === 'artist' || view === 'raw'));
 }
+const LANG_CHOICES = ['Hebrew','English','Spanish','Arabic','French','Yiddish','Russian / Cyrillic','Portuguese','German','Italian','Korean','Japanese','Hindi / Indian','Turkish','Greek','Instrumental (likely)'];
+function fixSelect(t){
+  const opts = [...new Set([...LANG_CHOICES, ...TRACKS.map(x => x.lang)])];
+  return '<select class="fix" data-artist="' + esc(t.artists[0] || '') + '" aria-label="Change language for this artist"><option value="">Wrong? Move…</option>' + opts.filter(o => o !== t.lang).map(o => '<option value="' + esc(o) + '">' + esc(o) + '</option>').join('') + '</select>';
+}
 function songLis(tracks, key){
-  return tracks.slice(0, 400).map(t => '<li>' + (key ? '<input type="checkbox" checked data-k="' + esc(key) + '" data-id="' + esc(t.id) + '" aria-label="include">' : '') + '<div class="t"><div>' + esc(t.name) + '</div><div class="a">' + esc(t.artists.join(', ')) + (t.year ? ' · ' + t.year : '') + '</div></div></li>').join('') + (tracks.length > 400 ? '<li class="muted">…and ' + (tracks.length - 400) + ' more</li>' : '');
+  return tracks.slice(0, 400).map(t => '<li>' + (key ? '<input type="checkbox" checked data-k="' + esc(key) + '" data-id="' + esc(t.id) + '" aria-label="include">' : '') + '<div class="t"><div>' + esc(t.name) + '</div><div class="a">' + esc(t.artists.join(', ')) + (t.year ? ' · ' + t.year : '') + '</div></div>' + (view === 'lang' && key ? fixSelect(t) : '') + '</li>').join('') + (tracks.length > 400 ? '<li class="muted">…and ' + (tracks.length - 400) + ' more</li>' : '');
 }
 let excluded = {}; // groupKey -> Set(trackId)
 function renderGroups(){
@@ -448,6 +485,13 @@ $('#groups').addEventListener('click', e => {
   else if (b.dataset.make) { const k = b.dataset.make; makePlaylist('Liked · ' + nameOf(k), tracksOf(k), [k]); }
 });
 $('#groups').addEventListener('change', e => {
+  if (e.target.matches('select.fix')) {
+    const a = e.target.dataset.artist, v = e.target.value; if (!v) return;
+    LANGFIX[a] = v; store.set('ss_langfix', LANGFIX); enrich(); renderStats(); fillSelect($('#fLang'), 'lang'); updateMix();
+    const n = TRACKS.filter(t => t.artists[0] === a).length;
+    msg('Moved all ' + n + ' songs by ' + a + ' to ' + v + '. It will remember this.', 'ok');
+    renderGroups(); return;
+  }
   const c = e.target; if (!c.dataset.id) return;
   const k = c.dataset.k; excluded[k] = excluded[k] || new Set();
   c.checked ? excluded[k].delete(c.dataset.id) : excluded[k].add(c.dataset.id);
